@@ -1,0 +1,3 @@
+#!/bin/bash
+# short wrapper: bp <board.py args>  (uses the board chosen with `board.py use`)
+exec python3 "$(dirname "$0")/board.py" "$@"

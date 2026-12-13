@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>io.orch.board-server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE__</string>
+    <string>__INSTALL__/live/src/server.mjs</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PORT</key>
+    <string>8793</string>
+    <key>BOARD_JSON</key>
+    <string>__HOME__/.local/state/orch/board.json</string>
+    <key>BOARD_API_KEY_FILE</key>
+    <string>__HOME__/.config/orch/board-live-api-key</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/orch-board-server.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/orch-board-server.log</string>
+</dict>
+</plist>

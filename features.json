@@ -1,0 +1,111 @@
+{
+  "core": {
+    "title": "orch 本體",
+    "desc": "看板、回報、開小弟、規則三層、/orch-reset。一定會裝",
+    "required": true,
+    "files": [
+      "skills/orch/SKILL.md", "skills/orch/defaults.md", "skills/orch/docs/*",
+      "skills/orch/policy/*", "skills/orch/core/policy/*.py", "skills/orch/scripts/rules.py",
+      "skills/orch/templates/BRIEF.md", "skills/orch/templates/ERRAND.md", "skills/orch/templates/config.md", "skills/orch/templates/kanban.html", "skills/orch/templates/SPEC.md",
+      "skills/orch/scripts/bp", "skills/orch/scripts/board.py", "skills/orch/core/board/*",
+      "skills/orch/ports/*", "skills/orch/adapters/*.py", "skills/orch/adapters/*.zsh", "skills/orch/adapters/terminal/*",
+      "skills/orch/adapters/forge/*", "skills/orch/adapters/agent/*", "skills/orch/scripts/orch_events.py", "skills/orch/scripts/orch_home.py",
+      "skills/orch/scripts/report.sh", "skills/orch/scripts/launch.sh", "skills/orch/scripts/launch-deliver.zsh",
+      "skills/orch/scripts/herdr_watch.py", "skills/orch/scripts/result_gate.py", "skills/orch/scripts/text_safety.py",
+      "skills/orch/scripts/release_workers.py", "skills/orch/scripts/in_use.py", "skills/orch/scripts/rev_gate.py", "skills/orch/scripts/stop_metrics.py", "skills/orch/scripts/stuck_watch.py",
+      "skills/orch/scripts/check-shared-worktrees.py",
+      "skills/orch/scripts/config.sh", "skills/orch/scripts/doctor.sh", "skills/orch/scripts/with-test-lock.sh",
+      "skills/orch/scripts/hooks/README.md", "skills/orch/scripts/hooks/orch-turn-hook.py", "skills/orch/scripts/hooks/settings-for.sh",
+      "skills/orch/scripts/hooks/pane-guard.py", "skills/orch/scripts/hooks/board-watch-stop-guard.py",
+      "skills/orch-reset/*", "skills/corvo-setup/*", "skills/corvo-update/*", "team/*"
+    ],
+    "after_update": "背景更新在跑的話跑一次 bp watch-stop，下一回合會用新版重開"
+  },
+  "watch": {
+    "title": "背景更新與自動叫醒",
+    "desc": "背景同步事件、PR、小弟狀態，有事才叫醒 orch。不裝就用 bp wait 自己等",
+    "default": true,
+    "files": ["skills/orch/scripts/hooks/board-watch-rewake.py"],
+    "hooks": [
+      {"event": "Stop", "script": "board-watch-stop-guard.py", "timeout": 10},
+      {"event": "Stop", "script": "board-watch-rewake.py", "args": "--max 86100", "timeout": 86400, "asyncRewake": true}
+    ],
+    "after_update": "跑一次 bp watch-stop；重開 Claude Code 才會載入新的 hook"
+  },
+  "hooks": {
+    "title": "orch 規則 hooks",
+    "desc": "開工與壓縮後帶回規則和看板，指令前提示相關規則，擋 sleep 和 pkill",
+    "default": true,
+    "files": ["skills/orch/scripts/hooks/orch-context-hook.py"],
+    "hooks": [
+      {"event": "SessionStart", "matcher": "^(startup|resume|compact)$", "script": "orch-context-hook.py", "timeout": 15},
+      {"event": "UserPromptSubmit", "script": "orch-context-hook.py", "timeout": 5},
+      {"event": "PreToolUse", "matcher": "Bash", "script": "orch-context-hook.py", "timeout": 5}
+    ],
+    "after_update": "重開 Claude Code 才會載入新的 hook"
+  },
+  "herdr-watch": {
+    "title": "herdr 監看",
+    "desc": "herdr 一有卡住或離開就推給 orch。不裝就每 60 秒輪詢一次",
+    "default": true,
+    "files": ["skills/orch/scripts/watch.sh"],
+    "check": "command -v herdr",
+    "steps": ["裝 herdr：brew install herdr"]
+  },
+  "review": {
+    "title": "審查流程",
+    "desc": "run-review.sh 開獨立程式與安全審查、輪數上限、merge 前的 PR 關卡",
+    "default": true,
+    "files": ["skills/orch/scripts/run-review.sh", "skills/orch/scripts/pr-gate.sh", "skills/orch/scripts/pr_gate.py", "skills/orch/scripts/review_rounds.py", "skills/orch/templates/BRIEF-REVIEW.md"],
+    "check": "gh auth status",
+    "steps": ["登入 GitHub：gh auth login"]
+  },
+  "usage": {
+    "title": "用量讀取與派工關卡",
+    "desc": "讀各帳號用量顯示在看板，超過上限 launch.sh 就不派。會讀本機的登入憑證去問用量，但不會印出來",
+    "default": false,
+    "files": ["skills/orch/scripts/usage.sh", "skills/orch/scripts/usage_gate.py"],
+    "check": "test -f {orch_home}/accounts.json",
+    "steps": ["在 {orch_home}/accounts.json 列出你的 Claude 帳號（格式見 README）"]
+  },
+  "notify": {
+    "title": "Discord 通知",
+    "desc": "你不在、又有事只能等你時，發一張 Discord 卡片",
+    "default": false,
+    "files": ["skills/orch/scripts/notify-user.sh", "skills/orch/scripts/notify_gate.py"],
+    "check": "test -f $HOME/.config/orch/discord-webhook",
+    "steps": ["把 webhook 存成 ~/.config/orch/discord-webhook，權限 600：mkdir -p ~/.config/orch && (umask 077; pbpaste > ~/.config/orch/discord-webhook)。不要貼進對話"]
+  },
+  "self-compact": {
+    "title": "self-compact",
+    "desc": "context 快滿時 orch 自己在安靜的時候壓縮，不用你打 /compact",
+    "default": true,
+    "files": ["skills/orch/scripts/self-compact.sh", "skills/orch/scripts/ctx.sh"],
+    "check": "test -f $HOME/.cache/orchestrator/self-compact-approved",
+    "steps": ["同意讓 orch 自己壓縮：{scripts}/self-compact.sh --approve（改變心意用 --revoke）"]
+  },
+  "cleanup": {
+    "title": "收工清理",
+    "desc": "卡片 Done 後清掉已合併、乾淨的 worktree 和本機分支；不確定的不動",
+    "default": true,
+    "files": ["skills/orch/scripts/cleanup-merged.sh", "skills/orch/scripts/cleanup_merged.py", "skills/orch/scripts/orphan_candidates.py"]
+  },
+  "other-agents": {
+    "title": "其他小弟工具",
+    "desc": "codex、cursor、agy 也能當小弟，並接上 pane-guard。cursor 和 agy 會用跳過權限確認的模式跑",
+    "default": false,
+    "files": ["skills/orch/scripts/hooks/guard-for.py", "skills/orch/scripts/hooks/pane-guard-adapter.py", "skills/orch/scripts/hooks/codex-notify.sh", "skills/orch/scripts/hooks/codex-notify-shim.sh"],
+    "check": "command -v codex && grep -q '^notify' $HOME/.codex/config.toml",
+    "steps": ["只用 cursor 或 agy 就不用做這步。要讓 codex 小弟的回報自動補齊，照 {scripts}/hooks/README.md 把 notify 接到 ~/.codex/config.toml"]
+  },
+  "live": {
+    "title": "live 看板 tunnel",
+    "desc": "手機上看的即時看板：筆電上的小服務，透過 Cloudflare Tunnel 和 claude.ai connector 讀",
+    "default": false,
+    "files": ["live/*", "live/src/*", "live/scripts/*", "live/launchd/*", "live/artifact/*", "live/test/*", "live/test/fixtures/*"],
+    "render": ["live/launchd/io.orch.board-server.plist", "live/launchd/io.orch.board-tunnel.plist", "live/launchd/orch-board.tunnel.example.yml"],
+    "check": "launchctl print gui/$(id -u)/io.orch.board-server && launchctl print gui/$(id -u)/io.orch.board-tunnel",
+    "steps": ["照 {install}/live/README.md 做：裝相依、產 API key、設 board_json、開 Cloudflare Tunnel、載入 launchd、加 connector、發布頁面"],
+    "after_update": "launchctl kickstart -k gui/$(id -u)/io.orch.board-server"
+  }
+}

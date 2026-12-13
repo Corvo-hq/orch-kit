@@ -1,0 +1,10 @@
+#!/bin/bash
+# usage: ./orch rules resolve [--check] [--board-rules] | ./orch setup --profile <name> [--dry-run]
+# The kit's command entry point. Each subcommand hands off to its script: rules under skills/orch/scripts, setup under setup/.
+set -uo pipefail
+kit=$(cd -P "$(dirname "$0")" && pwd -P)
+case "${1:-}" in
+  rules) shift; exec python3 "$kit/skills/orch/scripts/rules.py" "$@" ;;
+  setup) shift; exec python3 "$kit/setup/profile.py" "$@" ;;
+  *) sed -n '2p' "$0" | sed 's/^# //' >&2; exit 2 ;;
+esac

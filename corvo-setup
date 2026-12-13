@@ -1,0 +1,3 @@
+#!/bin/sh
+# corvo-setup: pick the orch features you want; only those get installed. See setup/corvo_kit.py.
+exec python3 "$(dirname "$0")/setup/corvo_kit.py" setup "$@"

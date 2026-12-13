@@ -1,0 +1,12 @@
+# Copy to ~/.cloudflared/orch-board.yml; replace TUNNEL_ID with the id of your orch-board tunnel and BOARD_HOSTNAME with your hostname.
+tunnel: TUNNEL_ID
+credentials-file: __HOME__/.cloudflared/TUNNEL_ID.json
+
+ingress:
+  # The board: only the MCP path, so the page cannot be reached through the tunnel even by mistake.
+  - hostname: BOARD_HOSTNAME
+    path: ^/mcp$
+    service: http://127.0.0.1:8793
+  - hostname: BOARD_HOSTNAME
+    service: http_status:404
+  - service: http_status:404

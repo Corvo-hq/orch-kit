@@ -1,0 +1,21 @@
+{
+ "claude": [
+  {"name": "claude-spare", "config_dir": "~/.claude-spare", "bin": "claude-spare", "alias": ["spare"]},
+  {"name": "claude-main", "config_dir": "~/.claude-main", "bin": "claude-main", "alias": ["main"]}
+ ],
+ "primary": "claude-main",
+ "review_account": "claude-main",
+ "orch_account": "claude-main",
+ "forbid_dispatch": ["claude"],
+ "retired": [{"name": "old agent", "alias": ["old", "old-agent"], "kind": "pi", "usage": "old"}],
+ "usage_order": ["claude-main", "claude-spare", "codex", "old agent", "cursor", "agy"],
+ "usage_rules": {
+  "claude-spare": {"week": "stop", "five_hour": true, "keep_week": 50},
+  "claude-main": {"week": "last-day", "five_hour": true},
+  "codex": {"week": "last-day"},
+  "cursor": {},
+  "agy": {},
+  "old agent": {}
+ },
+ "extra_usage": {"old": "~/.orch/bin/old-usage-line.sh"}
+}

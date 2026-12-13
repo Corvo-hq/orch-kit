@@ -1,0 +1,12 @@
+{
+  "name": "orch-banner",
+  "private": true,
+  "description": "README banner: banner.html rendered to banner-light.png and banner-dark.png (1280x640) with headless Chromium",
+  "type": "module",
+  "scripts": {
+    "render": "node render.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.63.0"
+  }
+}

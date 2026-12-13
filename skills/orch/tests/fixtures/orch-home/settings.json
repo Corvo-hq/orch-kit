@@ -1,0 +1,15 @@
+{
+ "models": {"claude": "claude-model-a", "agy": "agy-model-a-high"},
+ "dispatch_models": {
+  "claude": ["claude-model-a", "xhigh"],
+  "claude-main": ["claude-model-a", "xhigh"],
+  "claude-spare": ["claude-model-a", "xhigh"],
+  "codex": ["codex-model-a", "xhigh"],
+  "old": ["codex-model-a", "xhigh"],
+  "cursor": ["cursor-model-a", "high"],
+  "agy": ["agy-model-a", "medium"]
+ },
+ "brand": {"notify_author": "orch｜Acme", "board_title": "Acme Kanban", "page_changed": "畫面有變，要發布"},
+ "credential_dirs": ["~/.config/acme"],
+ "archive_dir": "~/.orch/archive/notes"
+}

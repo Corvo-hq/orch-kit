@@ -1,0 +1,9 @@
+{
+  "prod_operators": [],
+  "internal_paths": ["apps/admin/", "apps/ops/", "apps/ops-studio/", "apps/webhook-proxy/", "packages/admin-api/",
+                     "packages/ops-engine/", "packages/ops-agents/", "packages/ops-stage/", "packages/ops-replay/",
+                     "packages/ops-inspect/"],
+  "auto_merge_internal": true,
+  "review": {"rounds": {"internal": 1, "customer": 2}},
+  "orphan_patterns": [["acme-session-test", "/(?:private/)?tmp/acme-(?:int|authz)-[^\\s\"]+.*session-server"]]
+}

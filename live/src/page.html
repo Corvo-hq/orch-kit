@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Orch Kanban</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="icon" href="data:,">
+<style>
+/* Layout: attention list pinned on top, four kanban columns, usage meters, then a short log. */
+:root {
+  --bg: #f6f7f5; --panel: #ffffff; --fg: #1d2421; --muted: #66706b; --line: #dde2de;
+  --accent: #2f6b55; --ask: #b4561d; --ask-bg: #fbeee4; --track: #e6eae7;
+  --c-todo: #8a948f; --c-prog: #2f6b55; --c-rev: #b4561d; --c-done: #66706b;
+  --danger: #b42318; --danger-edge: #d92d20; --danger-bg: #fff0ed; --danger-solid: #b42318; --on-danger: #ffffff;
+  --sans: "IBM Plex Sans TC", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121614; --panel: #1a201d; --fg: #e3e8e5; --muted: #8d9892; --line: #2b3430;
+  --accent: #7cc4a5; --ask: #f0a170; --ask-bg: #3a2519; --track: #28312d;
+  --c-todo: #8d9892; --c-prog: #7cc4a5; --c-rev: #f0a170; --c-done: #8d9892;
+  --danger: #ff9d8a; --danger-edge: #f0604a; --danger-bg: #3a1a15; --danger-solid: #b42318; --on-danger: #ffffff; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #121614; --panel: #1a201d; --fg: #e3e8e5; --muted: #8d9892; --line: #2b3430;
+  --accent: #7cc4a5; --ask: #f0a170; --ask-bg: #3a2519; --track: #28312d;
+  --c-todo: #8d9892; --c-prog: #7cc4a5; --c-rev: #f0a170; --c-done: #8d9892;
+  --danger: #ff9d8a; --danger-edge: #f0604a; --danger-bg: #3a1a15; --danger-solid: #b42318; --on-danger: #ffffff; color-scheme: dark }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); line-height: 1.55; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 48px; display: grid; gap: 30px; grid-template-columns: minmax(0, 1fr); }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 24px; }
+h1 { font-size: 1.5rem; font-weight: 600; margin: 0; }
+.meta { color: var(--muted); font-family: var(--mono); font-size: .78rem; }
+h2 { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+a { color: var(--accent); }
+.empty { color: var(--muted); font-size: .9rem; }
+[hidden] { display: none !important; } /* author flex/grid must not reveal stale hidden sections */
+
+.asks { display: grid; gap: 8px; }
+.sprint { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: .86rem; flex-wrap: wrap; }
+.sprint .bar { flex: 1 1 140px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; min-width: 0; }
+.sprint .bar i { display: block; height: 100%; background: var(--c-done); }
+.sprint b { font-variant-numeric: tabular-nums; }
+.sprint small { color: var(--muted); font-size: .78rem; }
+details.backlog { margin: 0 0 14px; }
+details.backlog > summary { cursor: pointer; font-size: .86rem; color: var(--muted); }
+.blist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; margin-top: 8px; }
+.blist .bid { font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+.ask { background: var(--ask-bg); border-left: 3px solid var(--ask); padding: 10px 14px; border-radius: 4px; display: flex; gap: 10px; align-items: baseline; }
+.chip { flex: none; font-size: .72rem; font-weight: 600; color: var(--ask); font-family: var(--mono); white-space: nowrap; }
+.ask span:last-child { min-width: 0; overflow-wrap: anywhere; }
+
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; align-items: start; }
+.col { display: grid; gap: 8px; min-width: 0; align-content: start; }
+.col h3 { margin: 0; font-size: .85rem; font-weight: 600; padding-bottom: 7px; border-bottom: 2px solid var(--cc); display: flex; justify-content: space-between; }
+.col h3 span { color: var(--muted); font-family: var(--mono); font-weight: 400; }
+.col small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: grid; gap: 3px; min-width: 0; }
+.ttl { font-size: .9rem; font-weight: 600; overflow-wrap: anywhere; }
+.ttl a { text-decoration: none; }
+.ttl a:hover { text-decoration: underline; }
+.desc { font-size: .82rem; color: var(--muted); overflow-wrap: anywhere; }
+/* description: two lines, then a more/less toggle (other card fields are outside and never clamped) */
+.dwrap { display: flex; align-items: flex-end; gap: 6px; min-width: 0; }
+.dwrap .desc { flex: 1; min-width: 0; }
+.desc.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.desc.clamp.open { display: block; -webkit-line-clamp: unset; line-clamp: none; overflow: visible; }
+button.dmore { flex: none; font: inherit; font-size: .74rem; color: var(--accent); background: none; border: 0; padding: 2px 0 2px 4px; cursor: pointer; line-height: 1.2; }
+button.dmore[hidden] { display: none; }
+.who { font-family: var(--mono); font-size: .72rem; color: var(--accent); }
+.dep { font-size: .78rem; color: var(--muted); margin-top: 2px; }
+.dep summary { cursor: pointer; }
+.dep p { margin: 4px 0 0; }
+.facts { display: grid; gap: 2px; font-size: .78rem; margin-top: 3px; }
+.facts div { display: grid; grid-template-columns: 2.6rem 1fr; gap: 6px; min-width: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts .stop dd { color: var(--ask); }
+.todo-line { font-size: .8rem; font-weight: 600; color: var(--ask); background: var(--ask-bg); border-radius: 4px; padding: 3px 7px; margin-top: 3px; overflow-wrap: anywhere; }
+.when { font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+button.more, summary.more { font: inherit; font-size: .8rem; color: var(--accent); background: none; border: 1px dashed var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer; text-align: center; list-style: none; }
+summary.more::-webkit-details-marker { display: none; }
+details.fold > summary .c { display: none; }
+details.fold[open] > summary .o { display: none; }
+details.fold[open] > summary .c { display: inline; }
+
+.usage { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.u { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; display: grid; gap: 8px; min-width: 0; }
+.u b { font-size: .92rem; }
+.u .note { color: var(--muted); font-size: .74rem; }
+.u .note.err { color: var(--ask); }
+.u .note.clamp { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+.u .note.clamp.open { -webkit-line-clamp: unset; }
+.m { display: grid; gap: 3px; }
+.m .row { display: flex; justify-content: space-between; font-size: .78rem; gap: 8px; }
+.m .row em { font-style: normal; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.m .reset { color: var(--muted); font-family: var(--mono); font-size: .7rem; }
+.bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+.bar i.hi { background: var(--ask); }
+
+.log { display: grid; gap: 5px; font-size: .85rem; }
+.log div { display: grid; grid-template-columns: 6.6rem 1fr; gap: 10px; min-width: 0; }
+.log time { font-family: var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; font-size: .78rem; }
+.log span { overflow-wrap: anywhere; }
+details.older { margin-top: 8px; }
+
+.hid { font-family: var(--mono); font-size: .72rem; font-weight: 600; color: var(--ask); flex: none; }
+.ask .body { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.ask .opt { display: grid; grid-template-columns: 4.6rem 1fr; gap: 6px; font-size: .85rem; }
+.ask .opt b { font-weight: 600; color: var(--muted); }
+.ask .opt.rec b { color: var(--ask); }
+.cardhead { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.kno { font-family: var(--mono); font-size: .72rem; color: var(--muted); flex: none; }
+.sp { font-family: var(--mono); font-size: .68rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; flex: none; }
+.res { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.res a { font-family: var(--mono); font-size: .72rem; text-decoration: none; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+.res a.pr { color: var(--accent); }
+.res a.rep { color: var(--ask); border-color: var(--ask); }
+.u .def { font-size: .74rem; font-family: var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+.u .def span { color: var(--muted); }
+.rules { display: grid; gap: 10px; }
+.rule-group { display: grid; gap: 4px; }
+.rule-group h3 { margin: 0; font-size: .8rem; font-weight: 600; color: var(--muted); }
+.rule { display: grid; grid-template-columns: 2.2rem 1fr; gap: 8px; font-size: .86rem; }
+.rule .rid { font-family: var(--mono); font-size: .72rem; color: var(--muted); padding-top: 2px; }
+.rule.open span:last-child { color: var(--ask); }
+.sub { display: grid; gap: 10px; }
+.sub + .sub { margin-top: 22px; }
+.live { font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+.ago { font-family: var(--mono); }
+.ago.stale { color: var(--danger); font-weight: 600; }
+.health { font-size: .82rem; border-left: 3px solid var(--accent); padding: 8px 12px; overflow-wrap: anywhere; }
+.health.warn { border-color: var(--ask); color: var(--ask); }
+.health.red { border-color: var(--danger-edge); color: var(--danger); background: var(--danger-bg); font-weight: 600; }
+.health button.action { display: block; margin-top: 8px; width: 100%; font-weight: 600; }
+.health small { display: block; font-weight: 400; color: var(--muted); }
+.prlines { display: grid; gap: 4px; margin-top: 4px; font-size: .78rem; }
+.prline { border-left: 2px solid var(--line); padding-left: 6px; overflow-wrap: anywhere; }
+.prline.red { border-color: var(--danger-edge); }
+.local-result { font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
+.notes { font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
+.notes summary { cursor: pointer; }
+.history { font-size: .75rem; color: var(--muted); }
+/* Past 5 minutes the data stops being trustworthy: this stays on screen however far the reader has scrolled. */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.stale-banner { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--danger-solid); color: var(--on-danger); font-weight: 600; font-size: .95rem; padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); text-align: center; overflow-wrap: anywhere; }
+.ago { font-family: var(--sans); font-size: .86rem; font-weight: 600; color: var(--fg); }
+.ago.stale { font-size: .95rem; }
+@media (max-width: 620px) {
+  .wrap { gap: 24px; padding-block-start: 16px; }
+  .col[data-col="prog"] { order: 1; } .col[data-col="rev"] { order: 2; } .col[data-col="todo"] { order: 3; } .col[data-col="done"] { order: 4; }
+  .ask { flex-wrap: wrap; }
+  .log div { grid-template-columns: 1fr; gap: 0; }
+}
+@media (pointer: coarse) {
+  button.dmore { padding-block: 12px; }
+  .dep summary, .notes summary, details.backlog > summary { padding-block: 10px; }
+  button.more, summary.more { padding-block: 12px; }
+}
+</style>
+</head>
+<body>
+<div id="staleBanner" class="stale-banner" role="alert" hidden></div>
+
+<div class="wrap">
+  <header>
+    <h1>Orch Kanban</h1>
+    <div class="meta"><span id="updated"></span> <span class="ago" id="ago"></span> <span class="live" id="live"></span></div>
+  </header>
+  <div id="freshness" class="health" role="status"></div>
+
+  <section>
+    <h2>我應該要注意的</h2>
+    <div class="asks" id="asks"></div>
+  </section>
+
+  <section>
+    <h2>進度</h2>
+    <div class="sprint" id="sprint" hidden></div>
+    <details class="backlog" id="backlog" hidden><summary id="backlogSum"></summary><div class="blist" id="blist"></div></details>
+    <div class="board" id="board"></div>
+  </section>
+
+  <section>
+    <h2>用量與調度紀錄</h2>
+    <div class="sub"><h2>用量</h2><div class="usage" id="usage"></div></div>
+    <div class="sub"><h2>個人化調度規則</h2><div class="rules" id="rules"></div></div>
+    <div class="sub"><h2>調度紀錄</h2>
+      <div class="log" id="log"></div>
+      <details class="older" id="olderBox"><summary class="more" id="olderSum"></summary><div class="log" id="older"></div></details>
+    </div>
+  </section>
+</div>
+
+<script nonce="__CSP_NONCE__">
+let DATA = null, UPDATED_AT = null, VERSION = null, ETAG = null, CLOCK_SKEW = 0, CONNECTION = null, POLLING = false;
+
+const COLS = [["todo", "Todo", "var(--c-todo)", ""], ["prog", "In Progress", "var(--c-prog)", ""], ["rev", "In Review", "var(--c-rev)", "等你看，小到大"], ["done", "Done", "var(--c-done)", ""]];
+const DONE_SHOWN = 4, TODO_SHOWN = 5, REV_SHOWN = 3, PROG_SHOWN = 4, LOG_SHOWN = 5;
+const SHOWN = { todo: TODO_SHOWN, prog: PROG_SHOWN, rev: REV_SHOWN, done: DONE_SHOWN };  // columns that show only their first N cards; the rest are folded
+const OPEN_COLS = new Set();  // folded columns the viewer opened; kept across live re-renders
+const STAGE = { dev: "開發中", "review-1": "第 1 輪 review", "review-2": "第 2 輪 review", simplify: "simplify", security: "security review", "security-independent": "獨立 security review", qa: "手動 QA", "pre-push": "pre-push 檢查", "pr-open": "PR 已開", blocked: "卡住：有問題要回", done: "做完了" };
+const RULE_CATS = ["派工", "用量", "授權", "溝通"];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const agentsOf = t => String(t.a || "").split(",").map(s => s.trim()).filter(Boolean);
+const fact = (k, v, cls) => v ? `<div class="${cls || ""}"><dt>${k}</dt><dd>${esc(v)}</dd></div>` : "";
+const burden = t => t.e ?? t.sz ?? 1e9;
+// Todo: fewest open dependencies first (depn from bp: refs to unfinished cards/PRs, or a free-text wait), then effort
+// (e: s < m < l; none last), then card number.
+const todoKey = t => [t.depn ?? 0, t.e ?? 1e9, t.k];
+const byTodo = (a, b) => { const x = todoKey(a), y = todoKey(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+const OPEN_DESC = new Set();  // cards whose description the viewer expanded; survives live re-renders
+const el = id => document.getElementById(id);
+const spTag = t => t.sp ? `<span class="sp">${esc(t.sp)}</span>` : "";
+
+// Schema 2 is derived once by bp. A legacy snapshot never promotes hand-written prose into current facts.
+function factsOf(t) {
+  return t.view || { wait: t.s === "done" ? "已完成" : "舊資料待 orch 核對", action: "", stage: "尚未確認", ci: "",
+    notes: [], prs: (t.prs || (t.pr ? [t.pr] : [])).map(n => ({ n, text: `${({ merged: "已合併", closed: "已關閉（未合併）" })[(t.prst || {})[n]] || (t.prci || {})[n] || "尚未確認"}｜舊快照，未記來源確認時間` })) };
+}
+function results(t) {
+  return /^https?:\/\//i.test(t.l || "") ? [[/claude\.ai\/(code\/)?artifact|docs\.google/.test(t.l) ? "報告" : "連結", t.l, "rep"]] : [];
+}
+function prLines(t) {
+  const rows = factsOf(t).prs || [];
+  return rows.length ? `<div class="prlines">${rows.map(p => `<div class="prline${/CI 紅|有衝突/.test(p.text) ? " red" : ""}"><a href="https://github.com/${esc(DATA.repo)}/pull/${esc(p.n)}" target="_blank" rel="noopener">#${esc(p.n)}</a>：${esc(p.text)}</div>`).join("")}</div>` : "";
+}
+function notes(t) {
+  const rows = factsOf(t).notes || [];
+  return rows.length ? `<details class="notes"><summary>舊補充（不是目前狀態）</summary>${rows.map(n => `<p>${esc(n.at)} ${esc(n.field)}：${esc(n.text)}</p>`).join("")}</details>` : "";
+}
+
+function progFacts(t, LIVE) {
+  const names = agentsOf(t);
+  const who = [t.who, ...names.map(n => LIVE[n] ? `${n}（${LIVE[n].st === "working" ? "在跑" : "停著"}）` : n)].filter(Boolean).join(" · ");
+  const v = factsOf(t);
+  return fact("誰", who) + fact("做到", v.stage) + fact("目前等", v.wait, "stop");
+}
+function revFacts(t) {
+  const size = t.sz != null ? `${t.sz} 行${t.gen ? `（另有 ${t.gen} 行自動產生）` : ""}` : "";
+  const state = [size, factsOf(t).ci, t.draft ? "draft" : ""].filter(Boolean).join(" · ");
+  const up = t.pr ? DATA.tasks.filter(x => x.on === t.pr && x.s !== "done").map(x => "#" + x.pr) : [];
+  const stack = [t.on ? `疊在 #${t.on} 上` : "", up.length ? `${up.join("、")} 疊在它上面` : ""].filter(Boolean).join("；");
+  return fact("狀態", state) + fact("目前等", factsOf(t).wait, "stop") + fact("疊", stack) + fact("誰", t.who);
+}
+function card(t, LIVE) {
+  const res = results(t);
+  const facts = t.s === "prog" ? progFacts(t, LIVE) : t.s === "rev" ? revFacts(t) : fact("誰", t.who) + fact("狀態", factsOf(t).wait);
+  const todo = t.s === "rev" && factsOf(t).action ? `<div class="todo-line">你要做：${esc(factsOf(t).action)}</div>` : "";
+  const when = t.s === "done" && t.w ? `<span class="when">${esc(t.w)}</span>` : "";
+  const links = res.length ? `<div class="res">${res.map(([k, u, c]) => `<a class="${c}" href="${esc(u)}" target="_blank" rel="noopener">${esc(k)}</a>`).join("")}</div>` : "";
+  return `<div class="card"><div class="cardhead"><span class="kno">K${esc(t.k)}</span>${spTag(t)}<span class="ttl">${esc(t.t)}</span></div><div class="dwrap"><span class="desc clamp${OPEN_DESC.has(t.k) ? " open" : ""}">${esc(t.d)}</span><button type="button" class="dmore" data-k="${esc(t.k)}" aria-expanded="${OPEN_DESC.has(t.k)}" hidden>${OPEN_DESC.has(t.k) ? "less" : "more"}</button></div>${links}${t.result_local ? `<div class="local-result">筆電結果：${esc(t.result_local)}（手機無法開啟；未宣稱已保存）</div>` : ""}${prLines(t)}${todo}<dl class="facts">${facts}</dl>${notes(t)}${when}<details class="dep"><summary>依賴</summary><p>${esc(t.dep || "沒有依賴")}</p></details></div>`;
+}
+function ask(a) {
+  const body = a.q
+    ? `<div class="body"><span>${esc(a.q)}</span><div class="opt"><b>選 A</b><span>${esc(a.a)}</span></div><div class="opt"><b>選 B</b><span>${esc(a.b)}</span></div><div class="opt rec"><b>我建議</b><span>${esc(a.rec)}</span></div></div>`
+    : `<div class="body"><span>${esc(a.t)}</span></div>`;
+  return `<div class="ask"><span class="hid">H${esc(a.h)}</span><span class="chip">${esc(a.k)}</span>${body}</div>`;
+}
+
+function render(d) {
+  DATA = d;
+  const LIVE = DATA._live || {};
+  el("updated").textContent = "快照產生 " + (DATA.updated || "時間未知");
+  el("asks").innerHTML = DATA.asks.length ? DATA.asks.map(ask).join("") : `<div class="empty">目前沒有需要你處理的事。</div>`;
+  const sp = DATA.sprint, spEl = el("sprint");
+  spEl.hidden = !sp;
+  // only cards tagged with the current sprint (sp.sp, e.g. s4): Done / all, with where the rest sit
+  if (sp) spEl.innerHTML = `<span>Sprint ${esc(String(sp.sp).slice(1))}</span><b>${esc(sp.done)}／${esc(sp.total)}</b><span class="bar"><i style="width:${Math.round(100 * sp.done / sp.total)}%"></i></span><small>${COLS.filter(([k]) => k !== "done").map(([k, label]) => `${label} ${esc(sp.cols[k] || 0)}`).concat(`Backlog ${esc(sp.cols.backlog || 0)}`).join("・")}</small>`;
+  // static <details> so a re-render keeps whatever open/closed state the reader chose; starts closed
+  const spRank = t => /^s\d+$/.test(t.sp || "") ? Number(t.sp.slice(1)) : Infinity;
+  const bl = DATA.tasks.filter(t => t.s === "backlog").sort((a, b) => spRank(a) - spRank(b) || a.k - b.k);
+  el("backlog").hidden = !bl.length;
+  el("backlogSum").textContent = `Backlog（${bl.length}）`;
+  el("blist").innerHTML = bl.map(b => { const line = String(b.d || "").split(/[。；\n]/)[0].trim(); return `<div class="card"><div class="cardhead"><span class="kno">K${esc(b.k)}</span>${spTag(b)}</div><div class="ttl">${esc(b.t)}</div>${line ? `<div class="desc">${esc(line.length > 60 ? line.slice(0, 59) + "…" : line)}</div>` : ""}</div>`; }).join("");
+  el("board").innerHTML = COLS.map(([k, label, color, hint]) => {
+    const items = DATA.tasks.filter(t => t.s === k);
+    if (k === "rev") items.sort((a, b) => burden(a) - burden(b));
+    if (k === "todo") items.sort(byTodo);
+    const n = SHOWN[k] ?? items.length;
+    const shown = items.slice(0, n), rest = items.slice(n), open = rest.length > 0 && OPEN_COLS.has(k);
+    // Todo says how many it shows of how many ("5／23"); Done keeps its plain total
+    const count = (k === "todo" || k === "prog" || k === "rev") && rest.length ? `<span class="cnt" data-shown="${shown.length}" data-total="${items.length}">${open ? items.length : shown.length}／${items.length}</span>` : `<span>${items.length}</span>`;
+    const history = k === "done" && DATA.projection && DATA.projection.done_hidden ? `<div class="history">另有 ${esc(DATA.projection.done_hidden)} 張歷史卡留在筆電；完整資料未刪。</div>` : "";
+    const sum = (k === "todo" || k === "prog" || k === "rev") ? `<span class="o">顯示更多（其餘 ${rest.length} 張）</span><span class="c">收起</span>` : `<span class="o">展開其餘 ${rest.length} 筆</span><span class="c">收起</span>`;
+    return `<div class="col" data-col="${k}" style="--cc:${color}"><h3><div>${label}<small>${hint}</small></div>${count}</h3>
+      ${shown.map(t => card(t, LIVE)).join("") || `<div class="empty">${DATA.preview_incomplete ? "尚未載入完整卡片" : "沒有項目"}</div>`}
+      ${history}${rest.length ? `<details class="fold" data-col="${k}"${open ? " open" : ""}><summary class="more">${sum}</summary><div style="display:grid;gap:8px;margin-top:8px">${rest.map(t => card(t, LIVE)).join("")}</div></details>` : ""}
+    </div>`;
+  }).join("");
+
+  const pct = n => Math.max(0, Math.min(100, n));
+  const meter = (label, v, reset) => v == null ? `<div class="m"><div class="row"><span>${label}</span><em>–</em></div><div class="bar"><i style="width:0"></i></div></div>` : `<div class="m"><div class="row"><span>${label}</span><em>${esc(v)}%</em></div><div class="bar"><i class="${v >= 80 ? "hi" : ""}" style="width:${pct(v)}%"></i></div>${reset ? `<div class="reset">重設 ${esc(reset)}</div>` : ""}</div>`;
+  const defs = u => {
+    const d = u.def || {};
+    return `<div class="def"><span>派工用</span> ${esc(d.model || "未知")} · ${esc(d.effort || "未知")}</div>`;
+  };
+  el("usage").innerHTML = DATA.usage.map(u => {
+    const meters = "mo" in u ? meter("本月", u.mo, u.rm) : meter("5 小時", u.h5, u.r5) + meter("每週", u.wk, u.rw);
+    const note = u.err ? `<div class="note err">讀取失敗：${esc(u.err)}。${u.ok ? `數字是 ${esc(u.ok)} 的` : "還沒成功讀過"}</div>` : u.note ? `<div class="note clamp" title="點一下展開">${esc(u.note)}</div>` : "";
+    return `<div class="u"><b>${esc(u.n)}</b>${meters}${defs(u)}${u.role ? `<div class="note">${esc(u.role)}</div>` : ""}${note}</div>`;
+  }).join("");
+  el("usage").onclick = e => { const n = e.target.closest(".note.clamp"); if (n) n.classList.toggle("open"); };
+
+  const rules = DATA.rules || [];
+  el("rules").innerHTML = rules.length ? RULE_CATS.concat([...new Set(rules.map(r => r.cat))].filter(c => !RULE_CATS.includes(c))).map(c => {
+    const rs = rules.filter(r => r.cat === c);
+    return rs.length ? `<div class="rule-group"><h3>${esc(c)}</h3>${rs.map(r => `<div class="rule${/待討論/.test(r.t) ? " open" : ""}"><span class="rid">R${esc(r.r)}</span><span>${esc(r.t)}</span></div>`).join("")}</div>` : "";
+  }).join("") : `<div class="empty">還沒有規則。</div>`;
+
+  const logRows = DATA.log.slice().reverse().map(([t, m]) => `<div><time>${esc(t)}</time><span>${esc(m)}</span></div>`);
+  el("log").innerHTML = logRows.slice(0, LOG_SHOWN).join("");
+  const older = logRows.slice(LOG_SHOWN);
+  if (older.length) {
+    el("older").innerHTML = older.join("");
+    el("olderSum").textContent = `顯示更早的 ${older.length} 筆`;
+    el("olderBox").hidden = false;
+  } else el("olderBox").hidden = true;
+  fitDescs();
+}
+
+// Show more only where the description really runs past two lines (depends on width: re-checked on resize).
+function fitDescs() {
+  for (const b of el("board").querySelectorAll("button.dmore")) {
+    const d = b.previousElementSibling;
+    b.hidden = !(d.classList.contains("open") || d.scrollHeight > d.clientHeight + 1);
+  }
+}
+function toggleDesc(b) {
+  const d = b.previousElementSibling, k = Number(b.dataset.k), open = !d.classList.contains("open");
+  d.classList.toggle("open", open);
+  if (open) OPEN_DESC.add(k); else OPEN_DESC.delete(k);
+  b.textContent = open ? "less" : "more";
+  b.setAttribute("aria-expanded", String(open));
+}
+// Opening/closing a folded column: remember it, and keep the Todo count ("5／23" <-> "23／23") in step.
+function onFold(det) {
+  const k = det.dataset.col;
+  if (det.open) OPEN_COLS.add(k); else OPEN_COLS.delete(k);
+  const cnt = det.parentElement && det.parentElement.querySelector("h3 .cnt");
+  if (cnt) cnt.textContent = `${det.open ? cnt.dataset.total : cnt.dataset.shown}／${cnt.dataset.total}`;
+  if (det.open) fitDescs();
+}
+el("board").addEventListener("toggle", e => { if (e.target && e.target.matches && e.target.matches("details.fold")) onFold(e.target); }, true);
+el("board").addEventListener("click", e => {
+  const b = e.target && e.target.closest ? e.target.closest("button.dmore") : null;
+  if (b) toggleDesc(b);
+});
+let resizePending = 0;
+window.addEventListener("resize", () => { clearTimeout(resizePending); resizePending = setTimeout(fitDescs, 150); });
+
+// Two ways in, one screen. In claude.ai the board comes through the viewer's connector with watchTool; opened on this
+// laptop it comes from the local server. Either way a failed read keeps the last good screen and the age keeps counting.
+const CONNECTOR = "Orch Board", TOOL = "get_board";
+const POLL_MS = 15000, POLL_TIMEOUT_MS = 10000, TICK_MS = 5000, STALE_MS = 5 * 60 * 1000;
+const WATCH_MS = 30000, WATCH_CACHE_MS = 24 * 60 * 60 * 1000; // 30 s is the platform's floor for refetchInterval
+const BASE_TITLE = document.title;
+let MCP = null, UNWATCH = null;
+function validCards(rows) {
+  return Array.isArray(rows) && rows.every(t => t && Number.isInteger(t.k) && t.k > 0 && ["backlog", "todo", "prog", "rev", "done"].includes(t.s)
+    && (!t.prs || Array.isArray(t.prs)) && (!t.view || (Array.isArray(t.view.prs) && t.view.prs.every(p => p && typeof p === "object")
+      && Array.isArray(t.view.notes) && t.view.notes.every(n => n && typeof n === "object"))));
+}
+function validMeta(meta) {
+  return meta && Array.isArray(meta.asks) && meta.asks.every(a => a && typeof a === "object")
+    && Array.isArray(meta.usage) && meta.usage.every(u => u && typeof u === "object")
+    && Array.isArray(meta.rules) && meta.rules.every(r => r && typeof r === "object")
+    && Array.isArray(meta.log) && meta.log.every(row => Array.isArray(row) && row.length >= 2);
+}
+function receive(envelope) {
+  if (!envelope || typeof envelope.updated_at !== "number" || !validMeta(envelope.board) || !validCards(envelope.board.tasks)) {
+    CONNECTION = { kind: "error", text: "新資料格式不符，保留舊畫面" };
+    return;
+  }
+  // KV can briefly answer with an older copy from another location; never step the screen backwards.
+  if (UPDATED_AT !== null && envelope.updated_at < UPDATED_AT) return;
+  UPDATED_AT = envelope.updated_at;
+  VERSION = envelope.version;
+  render(envelope.board);
+}
+// A connector denial means this viewer may no longer read the board, so what is on screen goes too.
+function retract() {
+  DATA = null; UPDATED_AT = null; VERSION = null; ETAG = null;
+  for (const id of ["updated", "asks", "blist", "board", "usage", "rules", "log", "older"]) el(id).textContent = "";
+  el("sprint").hidden = true; el("backlog").hidden = true; el("olderBox").hidden = true;
+}
+
+// ---------- connector ----------
+function takeResult(result) {
+  const payload = result && result.payload;
+  if (!payload || typeof payload !== "object") {
+    CONNECTION = { kind: "error", text: "connector 回了看不懂的內容，保留舊畫面" };
+  } else {
+    // A replay was produced at storedAt, so that is the moment its server_time belongs to.
+    const receivedAt = result.cache ? result.cache.storedAt : Date.now();
+    if (typeof payload.server_time === "number") CLOCK_SKEW = payload.server_time - receivedAt;
+    CONNECTION = null;
+    if (payload.board === null) { if (UPDATED_AT === null) CONNECTION = { kind: "empty" }; }
+    else receive(payload);
+  }
+  ago();
+}
+function noConnector() {
+  retract();
+  CONNECTION = { kind: "blocked", text: "這個畫面跑不了 connector，看不到看板。手機 App、未登入或組織外的檢視者都可能這樣。請改用瀏覽器或電腦版 Claude 開這一頁。" };
+  ago();
+}
+function takeError(error) {
+  const code = error && error.code;
+  const denied = {
+    needs_reauth: `「${CONNECTOR}」的連線失效了。到 claude.ai 設定 → Connectors 重新連接。`,
+    server_not_connected: `還沒有「${CONNECTOR}」這個 connector。到 claude.ai 設定 → Connectors 加入。`,
+    server_not_found: `「${CONNECTOR}」這個 connector 已經不存在。到 claude.ai 設定 → Connectors 重新加入。`,
+    selection_required: `你有不只一個叫「${CONNECTOR}」的 connector。請在 claude.ai 選定一個，或移除多的。`,
+    not_in_manifest: `這一頁沒有取得「${CONNECTOR}」的使用許可。可以從這個 Artifact 的權限選單開啟。`,
+    consent_required: `這一頁沒有取得「${CONNECTOR}」的使用許可。允許之後會自動更新。`,
+    blocked_by_policy: `組織政策不允許這一頁使用「${CONNECTOR}」。`,
+    approval_required: `讀取看板需要你同意一次。`,
+  };
+  if (code === "user_changed") {
+    if (UNWATCH) UNWATCH();
+    UNWATCH = null;
+    retract();
+    CONNECTION = { kind: "blocked", text: "登入的帳號換了，請重新整理這一頁。" };
+  } else if (code === "not_granted" || code === "capability_disabled" || code === "capability_removed") {
+    return noConnector();
+  } else if (Object.hasOwn(denied, code)) {
+    retract();
+    CONNECTION = { kind: "blocked", approve: code === "approval_required", text: denied[code] };
+  } else if (code === "tool_error") {
+    CONNECTION = { kind: "error", text: `看板伺服器回報：${error.message || "讀取失敗"}` };
+  } else if (code === "bad_request" || code === "transform_error") {
+    CONNECTION = { kind: "error", text: "頁面呼叫 connector 的方式有誤，需要修頁面" };
+  } else {
+    CONNECTION = { kind: "error", text: "這次連不上看板伺服器，保留舊畫面，會自動再試" };
+  }
+  ago();
+}
+function startWatch(mcp) {
+  MCP = mcp;
+  UNWATCH = mcp.watchTool(CONNECTOR, TOOL, null, event => {
+    if (event.type === "data") takeResult(event.result);
+    else takeError(event.error);
+  }, { refetchInterval: WATCH_MS, cache: { staleTime: 0, gcTime: WATCH_CACHE_MS } });
+}
+function approveOnce() {
+  MCP.callTool(CONNECTOR, TOOL).then(takeResult, takeError);
+}
+
+// ---------- fetch, on the laptop's own page ----------
+async function poll() {
+  if (POLLING) return;
+  POLLING = true;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), POLL_TIMEOUT_MS);
+  try {
+    const res = await fetch("/", { headers: { Accept: "application/json", ...(ETAG ? { "If-None-Match": ETAG } : {}) }, cache: "no-store", signal: abort.signal });
+    const serverTime = Number(res.headers.get("X-Server-Time"));
+    if (serverTime > 0) CLOCK_SKEW = serverTime - Date.now();
+    if (res.status === 304) { CONNECTION = null; return; }
+    if (res.status === 404) { CONNECTION = UPDATED_AT === null ? { kind: "empty" } : { kind: "error", text: "伺服器找不到資料，保留舊畫面" }; return; }
+    if (!res.ok) { CONNECTION = { kind: "error", text: `伺服器回 ${res.status}，保留舊畫面` }; return; }
+    CONNECTION = null;
+    const etag = res.headers.get("ETag");
+    receive(await res.json());
+    if (!CONNECTION) ETAG = etag;
+  } catch (_) {
+    CONNECTION = { kind: "error", text: "這次連不上伺服器，保留舊畫面，15 秒後再試" };
+  } finally {
+    clearTimeout(timer);
+    POLLING = false;
+    ago();
+  }
+}
+function startFetch() {
+  poll();
+  setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+}
+
+// ---------- the age and the status line ----------
+function ageText(ms) {
+  const min = Math.floor(ms / 60000);
+  return min < 1 ? "不到 1 分鐘前" : `${min} 分鐘前`;
+}
+// GitHub's own age keeps the template's thresholds; it is a different clock from the data's age below.
+function sourceAge(ts, now) {
+  if (typeof ts !== "number" || !Number.isFinite(ts) || ts <= 0) return { level: "unknown", text: "尚未成功確認" };
+  if (ts > now + 60000) return { level: "red", text: "時間不合理，請核對時鐘" };
+  const ms = Math.max(0, now - ts), min = Math.floor(ms / 60000);
+  return { level: ms >= 420000 ? "red" : ms >= 300000 ? "warn" : "ok", text: min < 1 ? "不到 1 分鐘" : `${min} 分鐘` };
+}
+function showBlocked(node) {
+  node.className = "health red";
+  node.textContent = CONNECTION.text;
+  if (CONNECTION.approve) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "more action";
+    button.textContent = "同意並讀取看板";
+    button.addEventListener("click", approveOnce);
+    node.append(" ", button);
+  }
+}
+function ago() {
+  const now = Date.now() + CLOCK_SKEW;
+  const ageMs = UPDATED_AT === null ? null : Math.max(0, now - UPDATED_AT);
+  const stale = ageMs !== null && ageMs > STALE_MS;
+  const banner = el("staleBanner");
+  banner.hidden = !stale;
+  if (stale) banner.textContent = `⚠ 資料已 ${Math.floor(ageMs / 60000)} 分鐘沒更新，下面可能不是現況`;
+  document.title = (stale ? "⚠ 資料過期 · " : "") + BASE_TITLE;
+  el("ago").textContent = ageMs === null ? "尚無資料" : `資料 ${ageText(ageMs)}`;
+  el("ago").classList.toggle("stale", stale);
+  el("live").textContent = VERSION === null ? "" : `· 版本 ${VERSION}`;
+  for (const section of document.querySelectorAll(".wrap > section")) section.hidden = !DATA; // empty headings read as a broken page
+
+  const node = el("freshness");
+  if (CONNECTION && CONNECTION.kind === "blocked") return showBlocked(node);
+  if (!DATA) {
+    node.className = "health" + (CONNECTION && CONNECTION.kind === "error" ? " warn" : "");
+    node.textContent = !CONNECTION ? "讀取中…" : CONNECTION.kind === "empty" ? "還沒收到第一份資料。" : CONNECTION.text;
+    return;
+  }
+  const source = (DATA.sources || {}).github || {}, github = sourceAge(source.ok_at, now);
+  const connectionError = CONNECTION && CONNECTION.kind === "error" ? CONNECTION.text : "";
+  const historyIncomplete = DATA.history_status && DATA.history_status.incomplete;
+  const bad = stale || Boolean(source.error) || github.level === "red";
+  const warn = Boolean(connectionError) || github.level !== "ok" || historyIncomplete;
+  node.className = "health" + (bad ? " red" : warn ? " warn" : "");
+  const sourceStatus = source.error ? `GitHub 讀取失敗：${source.error}` : github.level === "unknown" ? "GitHub 尚未成功確認" : `GitHub 最後成功確認距今 ${github.text}`;
+  const status = [sourceStatus, connectionError, historyIncomplete ? "完成歷史不完整；進行中資料照常更新，原歷史未刪" : ""].filter(Boolean).join("｜");
+  node.innerHTML = `資料新鮮度：${esc(status)}${bad ? "；資料過期或未確認，先別依綠燈判斷" : warn ? "；請留意上方原因與資料年齡" : ""}<small>快照 ${esc(DATA.snapshot_id || DATA.rev || "未知")}。只確認 GitHub 與資料年齡，不代表等待器正常。</small>`;
+}
+ago();
+setInterval(ago, TICK_MS);
+document.addEventListener("visibilitychange", ago);
+window.addEventListener("pageshow", ago);
+(async () => {
+  // window.claude exists only inside claude.ai; there the capability answers later, or null when this view has none.
+  if (!window.claude || typeof window.claude.use !== "function") return startFetch();
+  let mcp = null;
+  try { mcp = await window.claude.use("mcp"); } catch (_) { mcp = null; }
+  if (mcp) startWatch(mcp); else noConnector();
+})();
+</script>
+</body>
+</html>

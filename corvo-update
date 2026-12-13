@@ -1,0 +1,3 @@
+#!/bin/sh
+# corvo-update: compare what is installed with the newest kit, then apply what you choose. See setup/corvo_kit.py.
+exec python3 "$(dirname "$0")/setup/corvo_kit.py" update "$@"

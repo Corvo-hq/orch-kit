@@ -1,0 +1,6 @@
+{"repo":"acme/app","next_k":5,"cfg":{},"tasks":[
+{"k":1,"s":"todo","t":"Add login page","d":"Login form with email","who":"我（claude）","at":"01-02 10:00"},
+{"k":2,"s":"prog","t":"Fix cache bug","d":"Stale cache on reload","who":"codex","a":"dev-2","at":"01-02 11:00"},
+{"k":3,"s":"rev","t":"Docs refresh","d":"Update the guide","who":"codex","l":"/tmp/report.md","at":"01-02 12:00"},
+{"k":4,"s":"done","t":"Old task","d":"Finished","who":"codex","at":"01-01 09:00"}],
+"asks":[],"log":[],"usage":[],"rules":[]}

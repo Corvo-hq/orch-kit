@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>orch banner</title>
+<!-- 1280×640 repo banner (also GitHub's social preview size). Open with ?theme=dark for the dark version.
+     The picture is a git graph read like a score: main comes out of the word "orch" (the conductor), each 小弟 plays
+     its own line (its own branch), and finished work merges back. Edit LANES below to change it.
+     Fonts are subsets in fonts/, not committed: run fonts/subset.sh before rendering and after changing any text. Render: npm install && npm run render -->
+<style>
+  @font-face { font-family: "Plex Mono"; font-weight: 700; src: url(fonts/IBMPlexMono-Bold.subset.woff2) format("woff2"); }
+  @font-face { font-family: "Plex Mono"; font-weight: 500; src: url(fonts/IBMPlexMono-Medium.subset.woff2) format("woff2"); }
+  @font-face { font-family: "Noto TC"; font-weight: 400 700; src: url(fonts/NotoSansTC.subset.woff2) format("woff2"); }
+
+  :root {
+    --paper: #f2f5f8; --ink: #18212c; --muted: #5d6876; --rule: #cdd5de;
+    --main: #2e49d6; --l1: #12937f; --l2: #c9820e; --l3: #7c4ddb; --l4: #cc3f66;
+    /* state text needs more contrast than the lines on a light page (≥ 4.5:1 at 16px) */
+    --t1: #0b7566; --t2: #9a6200; --t3: #6d3fd1; --t4: #b8325a;
+  }
+  :root[data-theme="dark"] {
+    --paper: #141a22; --ink: #e9eef3; --muted: #94a0ae; --rule: #2a3441;
+    --main: #7d90ff; --l1: #3cc7b0; --l2: #f0ae45; --l3: #a98bf5; --l4: #f07795;
+    --t1: var(--l1); --t2: var(--l2); --t3: var(--l3); --t4: var(--l4);
+  }
+  html, body { margin: 0; background: var(--paper); }
+  .banner { position: relative; width: 1280px; height: 640px; overflow: hidden; background: var(--paper); color: var(--ink); }
+  .copy { position: absolute; left: 88px; top: 72px; }
+  .tagline { font: 700 46px/1.2 "Noto TC"; margin: 0; letter-spacing: 1px; }
+  .sub { font: 400 23px/1.5 "Noto TC"; color: var(--muted); margin: 12px 0 0; letter-spacing: 0.3px; }
+  svg { position: absolute; left: 0; top: 0; }
+  .wordmark { font: 700 120px "Plex Mono"; letter-spacing: -5px; fill: var(--ink); }
+  .branch { font: 500 18px "Plex Mono"; fill: var(--muted); }
+  .state { font: 600 19px "Noto TC"; }
+</style>
+</head>
+<body>
+<div class="banner">
+  <div class="copy">
+    <p class="tagline">派工給一群 AI 小弟，你只管做決定</p>
+    <p class="sub">每個小弟一條 branch，做到哪自己回報；你說 merge 才 merge。</p>
+  </div>
+  <svg id="graph" width="1280" height="640" viewBox="0 0 1280 640" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <text id="word" class="wordmark" x="88" y="333">orch</text>
+  </svg>
+</div>
+<script>
+  // Deepest lane first, so a branch never has to cross a line that already exists.
+  const LANES = [
+    { name: "errand", n: 4, y: 544, from: 462, to: 770, notes: [600, 690], state: "研究中" },
+    { name: "rev-48", n: 3, y: 486, from: 510, to: 940, notes: [660, 800], state: "review 中" },
+    { name: "dev-15", n: 2, y: 428, from: 558, to: 1100, notes: [700, 860, 1000], state: "等你看" },
+    { name: "dev-12", n: 1, y: 370, from: 606, to: 1010, notes: [730, 840, 930], state: "已合併", merge: true },
+  ];
+  const MAIN = 300, R = 18, RIGHT = 1192;
+  const svg = document.getElementById("graph");
+  const el = (tag, attrs, text) => {
+    const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text) n.textContent = text;
+    return svg.appendChild(n);
+  };
+  const dot = (x, y, r, color) => el("circle", { cx: x, cy: y, r, fill: `var(${color})`, stroke: "var(--paper)", "stroke-width": 3 });
+
+  // load every face up front: text drawn below would otherwise ask for its font only after we measured and drew
+  Promise.all([...document.fonts].map((f) => f.load())).then(() => {
+    const start = 88 + document.getElementById("word").getComputedTextLength() + 36;
+    for (const l of LANES) {
+      // leave main with a rounded elbow, run along the lane, and either merge back up or stop at its state
+      let d = `M${l.from - R} ${MAIN} Q${l.from} ${MAIN} ${l.from} ${MAIN + R} L${l.from} ${l.y - R} Q${l.from} ${l.y} ${l.from + R} ${l.y} L${l.to - (l.merge ? R : 0)} ${l.y}`;
+      if (l.merge) d += ` Q${l.to} ${l.y} ${l.to} ${l.y - R} L${l.to} ${MAIN + R} Q${l.to} ${MAIN} ${l.to + R} ${MAIN}`;
+      el("path", { d, stroke: `var(--l${l.n})`, "stroke-width": 4 });
+      el("text", { class: "branch", x: l.from + R + 8, y: l.y - 13 }, l.name);
+    }
+    el("line", { x1: start, y1: MAIN, x2: RIGHT, y2: MAIN, stroke: "var(--main)", "stroke-width": 5 });
+    for (const l of LANES) {
+      const line = `--l${l.n}`, ink = `var(--t${l.n})`;
+      l.notes.forEach((x) => dot(x, l.y, 7, line));
+      if (l.merge) {
+        dot(l.to, MAIN, 12, line);
+        el("path", { d: `M${l.to - 6} ${MAIN} l4 4 l8 -8`, stroke: "var(--paper)", "stroke-width": 3 });
+        el("text", { class: "state", x: l.to + 22, y: l.y + 7, fill: ink }, l.state);
+      } else {
+        dot(l.to, l.y, 9, line);
+        el("text", { class: "state", x: l.to + 18, y: l.y + 7, fill: ink }, l.state);
+      }
+    }
+    dot(start, MAIN, 13, "--main");  // the downbeat
+    window.bannerReady = true;
+  });
+  if (new URLSearchParams(location.search).get("theme") === "dark") document.documentElement.dataset.theme = "dark";
+</script>
+</body>
+</html>

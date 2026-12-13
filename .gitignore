@@ -1,0 +1,7 @@
+.orch/
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+assets/banner/fonts/.src/
+assets/banner/fonts/*.woff2
